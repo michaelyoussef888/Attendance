@@ -100,6 +100,8 @@ button{font:inherit;font-weight:600;border-radius:12px;height:48px;padding:0 16p
 .ex{font-size:11px;font-weight:600;border-radius:6px;padding:1px 5px}
 .ex.b{background:var(--warnbg);color:var(--warn)}.ex.x{background:var(--nobg);color:var(--no)}
 #staff .sh{position:sticky;top:env(safe-area-inset-top);z-index:5;background:var(--bg);padding:14px 0 10px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border-bottom:1px solid var(--line)}
+.updbar{position:fixed;left:0;right:0;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--accent);color:var(--onaccent);padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));font-size:15px;font-weight:600}
+.updbar button{height:38px;background:var(--onaccent);color:var(--accent);border-color:var(--onaccent);font-size:14px;flex:0 0 auto}
 .primary{flex:1;background:var(--accent);color:var(--onaccent);border-color:var(--accent)}
 .setup{margin-top:40px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;display:grid;gap:12px}
 .setup h2{margin:0;font-size:18px}
@@ -178,6 +180,11 @@ button{font:inherit;font-weight:600;border-radius:12px;height:48px;padding:0 16p
     <div class="hd"><h2>متابعة الفصل</h2><button id="followClose" type="button" style="height:40px">قفل</button></div>
     <div id="followBody"></div>
   </div>
+</div>
+
+<div class="updbar" id="updBar" hidden role="status">
+  <span>🎉 فيه إصدار جديد من التطبيق</span>
+  <button id="updBtn" type="button">حدّث دلوقتي</button>
 </div>
 
 <div class="bar" id="bar" hidden>

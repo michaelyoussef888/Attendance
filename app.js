@@ -1,7 +1,7 @@
 'use strict';
 // Data lives on the phone (localStorage) and is pushed to the Google Sheet whenever there is internet.
 const STORE = 'attendance-v1';
-const APP_VERSION = '14';
+const APP_VERSION = '16';
 const AR = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const $ = id => document.getElementById(id);
 
@@ -368,6 +368,23 @@ $('followClose').addEventListener('click', () => { $('followPop').hidden = true;
 $('bdayOk').addEventListener('click', () => { $('bdayPop').hidden = true; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('bdayPop').hidden = true; $('followPop').hidden = true; } });
 
+/* ---------- new version: tell the user and reload on one tap ---------- */
+function watchForUpdates() {
+  if (!('serviceWorker' in navigator)) return;
+  let had = !!navigator.serviceWorker.controller;          // false on the very first install: nothing to announce
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (had) $('updBar').hidden = false;                   // a newer sw.js took over; this page still runs the old files
+    had = true;
+  });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    const check = () => { if (navigator.onLine) reg.update().catch(() => {}); };
+    setInterval(check, 30 * 60 * 1000);                   // every 30 minutes while open
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    window.addEventListener('online', check);
+  }).catch(() => {});
+  $('updBtn').addEventListener('click', () => location.reload());   // saved codes and unsent marks stay on the phone
+}
+
 /* ---------- start ---------- */
 (function start() {
   const m = location.hash.match(/key=([^&]+)/);
@@ -383,5 +400,5 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('bdayPop
   window.addEventListener('pageshow', () => refreshInfo());
   setInterval(sync, 30000);
   setInterval(() => { if (document.visibilityState === 'visible') refreshInfo(); }, 20000);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  watchForUpdates();
 })();

@@ -3,7 +3,7 @@
 // Uses helpers from app.js at call time: S, save, $, SCRIPT_URL, configured, fullDate, label, AR, isLocked, isoDay, EDIT_IDLE_SEC.
 const Staff = (() => {
   const YES = '✓', NO = '✘', EXC = 'بإعتذار', UNEXC = 'بدون إعتذار';
-  let cur = null, tab = 0, editUntil = 0, syncing = false, pulling = false, lastSyncDone = 0, started = false, popupShown = '';
+  let cur = null, tab = 0, editUntil = 0, syncing = false, pulling = false, lastSyncDone = 0, started = false, shown = {};
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const st = () => S.staff || (S.staff = { data: null, q: {} });
   const today = () => isoDay(new Date());
@@ -38,16 +38,16 @@ const Staff = (() => {
   }
   const pending = () => Object.values(st().q).filter(q => q.dirty).length;
 
-  // a Friday where somebody attended, the servant didn't, and no excuse decided yet
+  // absent = ✘ OR empty in "حضور الخدمة", on an open Friday where the class's service was held
+  // (at least one ✓ that day), and no excuse decided yet. Only the class on screen.
+  function heldOn(t, a, date) { return t.servants.some(sv => taskVal(t, sv, a, date) === YES); }
   function needsExcuse() {
-    const out = [];
-    tabs().forEach(t => {
-      const a = attIdx(t); if (a < 0) return;
-      t.dates.forEach(date => {
-        if (date > today() || isLocked(date)) return;
-        if (!t.servants.some(sv => taskVal(t, sv, a, date) === YES)) return;
-        t.servants.forEach(sv => { if (taskVal(t, sv, a, date) !== YES && !excVal(t, sv, date)) out.push({ t, sv, date }); });
-      });
+    const out = [], t = T();
+    if (!t) return out;
+    const a = attIdx(t); if (a < 0) return out;
+    t.dates.forEach(date => {
+      if (date > today() || isLocked(date) || !heldOn(t, a, date)) return;
+      t.servants.forEach(sv => { if (taskVal(t, sv, a, date) !== YES && !excVal(t, sv, date)) out.push({ t, sv, date }); });
     });
     return out;
   }
@@ -84,7 +84,7 @@ const Staff = (() => {
       const sel = $('sTab');
       tabs().forEach((t, i) => { const o = document.createElement('option'); o.value = i; o.textContent = t.sheet.replace(/^.*كشف متابعة الخدام\s*/, ''); sel.appendChild(o); });
       sel.value = tab;
-      sel.onchange = () => { tab = +sel.value; editUntil = 0; fillDates(); paint(); };
+      sel.onchange = () => { tab = +sel.value; editUntil = 0; fillDates(); paint(); shown[tab] = 1; openExcuses(); };   // new class → its absences
       $('sExcBanner').onclick = openExcuses;
       $('sExcClose').onclick = () => { $('sExcPop').hidden = true; };
     }
@@ -146,7 +146,7 @@ const Staff = (() => {
     const can = canEditDate(cur) && editOpen();
     const a = attIdx(t);
     $('sBody').innerHTML = t.servants.map((sv, si) => {
-      const absent = a >= 0 && taskVal(t, sv, a, cur) !== YES && cur <= today();
+      const absent = a >= 0 && cur <= today() && heldOn(t, a, cur) && taskVal(t, sv, a, cur) !== YES;
       const rows = t.tasks.map((task, k) => {
         const v = taskVal(t, sv, k, cur);
         return `<div class="trow"><span class="tname">${esc(task)}</span>
@@ -164,7 +164,7 @@ const Staff = (() => {
     if (!isAdmin()) history();
     if (isAdmin()) {
       const n = needsExcuse().length, bn = $('sExcBanner');
-      bn.hidden = !n; bn.textContent = '⚠️ ' + n + ' خدام غايبين محتاجين تحديد إعتذار · افتح';
+      bn.hidden = !n; bn.textContent = '⚠️ ' + n + ' خدام غايبين في الفصل ده محتاجين تحديد إعتذار · افتح';
     }
     editUI(); status();
   }
@@ -212,8 +212,9 @@ const Staff = (() => {
   function openExcuses() {
     const list = needsExcuse();
     if (!list.length) { $('sExcPop').hidden = true; return; }
+    $('sExcTitle').textContent = 'غياب الخدام · فصل ' + T().sheet.replace(/^.*كشف متابعة الخدام\s*/, '');
     $('sExcList').innerHTML = list.map((x, i) => `<div class="exrow"><div><b>${esc(x.sv.name)}</b>
-      <span>${esc(x.t.sheet.replace(/^.*كشف متابعة الخدام\s*/, ''))} · ${label(x.date).replace('الجمعة ', '')}</span></div>
+      <span>ماحضرش الخدمة · ${label(x.date)}</span></div>
       <div class="exbtns"><button type="button" class="seg mid" data-i="${i}" data-e="${EXC}">${EXC}</button><button type="button" class="seg no" data-i="${i}" data-e="${UNEXC}">${UNEXC}</button></div></div>`).join('');
     $('sExcList').querySelectorAll('button').forEach(b => b.onclick = () => {
       const x = list[+b.dataset.i];
@@ -238,7 +239,7 @@ const Staff = (() => {
       save();
       const sel = $('sTab'); if (sel && sel.options.length !== tabs().length) shell();
       paint();
-      if (isAdmin() && !popupShown) { popupShown = '1'; if (needsExcuse().length) openExcuses(); }
+      if (isAdmin() && !shown[tab]) { shown[tab] = 1; openExcuses(); }
     } catch (e) { if (manual) status('ماقدرش يجيب آخر بيانات. اتأكد من النت', 'err'); }
     finally { pulling = false; }
   }
@@ -279,10 +280,10 @@ const Staff = (() => {
     start(info) {
       if (info) { st().data = info; st().lastPull = Date.now(); save(); }
       if (!st().data) return false;
-      cur = null; tab = 0; popupShown = '';
+      cur = null; tab = 0; shown = {};
       shell(); paint();
       if (!info) pull();
-      else if (isAdmin()) { popupShown = '1'; if (needsExcuse().length) openExcuses(); }
+      else if (isAdmin()) { shown[tab] = 1; openExcuses(); }
       if (!started) {
         started = true;
         setInterval(() => { if (editUntil && !editOpen()) { editUntil = 0; paint(); } else editUI(); }, 1000);
