@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION whenever you change any file.
-const VERSION = 'att-v16';
+const VERSION = 'att-v17';
 const FILES = ['./', './index.html', './app.js', './staff.js', './config.js', './manifest.json',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 

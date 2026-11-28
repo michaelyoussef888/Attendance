@@ -40,7 +40,11 @@ const Staff = (() => {
 
   // absent = ✘ OR empty in "حضور الخدمة", on an open Friday where the class's service was held
   // (at least one ✓ that day), and no excuse decided yet. Only the class on screen.
-  function heldOn(t, a, date) { return t.servants.some(sv => taskVal(t, sv, a, date) === YES); }
+  // service held = the sheet says so (a servant ✓ or a child of this class حاضر), or a ✓ just marked on this phone
+  function heldOn(t, a, date) {
+    const k = t.dates.indexOf(date);
+    return (t.held && t.held[k] === 'y') || t.servants.some(sv => taskVal(t, sv, a, date) === YES);
+  }
   function needsExcuse() {
     const out = [], t = T();
     if (!t) return out;
