@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>حضور مدارس الأحد</title>
+<title>خدمة أولى وثانية</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#1d4f5c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="الحضور">
+<meta name="apple-mobile-web-app-title" content="خدمة أولى وثانية">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
@@ -130,6 +130,20 @@ button{font:inherit;font-weight:600;border-radius:12px;height:48px;padding:0 16p
 .cake{font-size:44px;text-align:center;line-height:1}
 .center{align-items:center;padding:16px}
 .center .sheet{border-radius:18px;max-width:420px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.form{display:grid;gap:12px}
+.fld{display:grid;gap:4px}
+.fld>span{font-size:14px;font-weight:600}
+.fld>span i{font-style:normal;color:var(--no)}
+.fld small{font-size:12px;color:var(--muted)}
+.form input,.form textarea,.form select{width:100%;font:inherit;font-size:16px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 10px}
+.form input,.form select{height:46px}
+.form textarea{min-height:64px;padding:8px 10px;resize:vertical}
+.form input.bad,.form textarea.bad{border-color:var(--no);background:var(--nobg)}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:6px}
+.fbtns{display:flex;gap:8px;position:sticky;bottom:calc(-18px - env(safe-area-inset-bottom));background:var(--bg);padding:8px 0 4px}
+.fbtns button{flex:1}
+.tag.new{background:var(--warnbg);color:var(--warn)}
 </style>
 </head>
 <body>
@@ -152,7 +166,7 @@ button{font:inherit;font-weight:600;border-radius:12px;height:48px;padding:0 16p
         <div>
           <h1 id="title">حضور الفصل</h1>
           <div class="sub">دوس على اسم الطفل يبقى حاضر · <button id="switchBtn" class="link" type="button">تغيير الفصل</button></div>
-          <button id="followBtn" class="chip" type="button">متابعة</button>
+          <div class="chips"><button id="followBtn" class="chip" type="button">متابعة</button><button id="addKidBtn" class="chip" type="button">➕ طفل جديد</button></div>
         </div>
         <div class="count" aria-live="polite"><b id="cnt">0</b><span>من <span id="tot">0</span> حاضر</span></div>
       </div>
@@ -179,6 +193,33 @@ button{font:inherit;font-weight:600;border-radius:12px;height:48px;padding:0 16p
   <div class="sheet">
     <div class="hd"><h2>متابعة الفصل</h2><button id="followClose" type="button" style="height:40px">قفل</button></div>
     <div id="followBody"></div>
+  </div>
+</div>
+
+<div class="overlay" id="kidPop" hidden role="dialog" aria-modal="true" aria-labelledby="kidTitle">
+  <div class="sheet">
+    <div class="hd"><h2 id="kidTitle">طفل جديد</h2><button id="kidClose" type="button" style="height:40px">قفل</button></div>
+    <p class="none" id="kidSub">هيتضاف في آخر الكشف، وبياناته في تاب "بيانات الأطفال" في الشيت.</p>
+    <form class="form" id="kidForm" novalidate>
+      <label class="fld"><span>اسم الطفل الثلاثي <i>*</i></span>
+        <input id="kName" type="text" autocomplete="off" enterkeyhint="next" placeholder="مثلاً: مينا سامح فؤاد"></label>
+      <label class="fld"><span>تاريخ الميلاد <i>*</i></span>
+        <input id="kBday" type="date" dir="ltr"></label>
+      <div class="fld"><span>تليفون <i>*</i> <small>(رقم واحد على الأقل)</small></span>
+        <div class="prow"><input id="kPh1" type="tel" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" aria-label="تليفون 1">
+          <select id="kRel1" aria-label="صاحب الرقم 1"><option>ماما</option><option>بابا</option><option>تانية</option></select></div>
+        <div class="prow"><input id="kPh2" type="tel" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx (اختياري)" aria-label="تليفون 2">
+          <select id="kRel2" aria-label="صاحب الرقم 2"><option>بابا</option><option>ماما</option><option>تانية</option></select></div>
+      </div>
+      <label class="fld"><span>العنوان <i>*</i></span>
+        <textarea id="kAddr" rows="2" placeholder="الحي · البلوك · العمارة/الفيلا · الدور"></textarea></label>
+      <label class="fld"><span>مسؤول الإفتقاد</span>
+        <input id="kVisit" type="text" autocomplete="off" placeholder="مثلاً: مستر مايكل"></label>
+      <label class="fld"><span>ملاحظات</span>
+        <textarea id="kNotes" rows="2"></textarea></label>
+      <div id="kidErr" class="err-text" role="alert"></div>
+      <div class="fbtns"><button id="kidSave" class="primary" type="submit">ضيف الطفل</button></div>
+    </form>
   </div>
 </div>
 

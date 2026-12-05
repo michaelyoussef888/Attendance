@@ -1,7 +1,7 @@
 'use strict';
 // Data lives on the phone (localStorage) and is pushed to the Google Sheet whenever there is internet.
 const STORE = 'attendance-v1';
-const APP_VERSION = '17';
+const APP_VERSION = '19';
 const AR = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const $ = id => document.getElementById(id);
 
@@ -10,7 +10,7 @@ let cur = null;
 let syncing = false;
 
 function load() {
-  const base = () => ({ key: '', sheet: '', names: [], dates: [], days: {}, birthdays: {}, hist: {}, seenBday: {} });
+  const base = () => ({ key: '', sheet: '', names: [], dates: [], days: {}, birthdays: {}, hist: {}, seenBday: {}, newKids: [] });
   try { return Object.assign(base(), JSON.parse(localStorage.getItem(STORE) || '{}')); }
   catch (e) { return base(); }
 }
@@ -38,16 +38,30 @@ async function fetchInfo(key) {
 async function sync() {
   if (syncing || !configured() || !S.key || isStaff()) return;
   const dirty = Object.keys(S.days).filter(d => S.days[d].dirty);
-  if (!dirty.length) { status(); return; }
+  const kids = S.newKids.filter(k => k.sheet === S.sheet);
+  if (!dirty.length && !kids.length) { status(); return; }
   if (!navigator.onLine) { status(); return; }
   syncing = true; status('sending');
   const revs = {};
   const records = dirty.map(d => { revs[d] = S.days[d].rev; return { date: d, editedOn: S.days[d].editedOn || null, present: S.days[d].present, absent: S.days[d].unmarked }; });
   try {
-    const r = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ key: S.key, dev: S.dev, records }) });
+    const r = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ key: S.key, dev: S.dev, kids, records }) });
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || 'error');
     const missing = [], refused = [];
+    const added = [], dup = [];
+    (j.kids || []).forEach(res => {
+      const k = S.newKids.find(x => x.id === res.id);
+      if (!k) return;
+      if (res.ok) { added.push(k.name); S.newKids.splice(S.newKids.indexOf(k), 1); }
+      // already in the sheet under (almost) the same name: keep the sheet's spelling
+      else if (res.error === 'name-exists' || res.error === 'bad-name') {
+        dup.push(k.name); S.newKids.splice(S.newKids.indexOf(k), 1);
+        if (res.name && res.name !== k.name) Object.values(S.days).forEach(dd => ['present', 'unmarked'].forEach(f => {
+          const i = dd[f].indexOf(k.name); if (i >= 0) { dd[f][i] = res.name; dd.dirty = true; dd.rev++; }
+        }));
+      }
+    });
     (j.results || []).forEach(res => {
       const dd = S.days[res.date];
       if (!dd) return;
@@ -58,7 +72,8 @@ async function sync() {
     });
     save();
     lastSyncDone = Date.now();
-    status(refused.length ? 'refused:' + refused.join('، ') : missing.length ? 'missing:' + missing.join('، ') : null);
+    status(refused.length ? 'refused:' + refused.join('، ') : dup.length ? 'dup:' + dup.join('، ')
+      : missing.length ? 'missing:' + missing.join('، ') : added.length ? 'added:' + added.join('، ') : null);
     setTimeout(refreshInfo, 500);
   } catch (e) {
     status('fail');
@@ -69,14 +84,16 @@ async function sync() {
 
 function status(kind) {
   const el = $('status'), t = $('statusText');
-  const pending = Object.keys(S.days).filter(d => S.days[d].dirty).length;
+  const pending = Object.keys(S.days).filter(d => S.days[d].dirty).length + S.newKids.length;
   let cls = 'ok', msg;
   if (!configured()) { cls = 'err'; msg = 'لينك الشيت مش متظبط في config.js'; }
-  else if (kind === 'fail-switch') { cls = 'err'; msg = 'فيه حضور لسه ماتبعتش. افتح النت وابعته الأول، وبعدين غيّر الفصل'; }
+  else if (kind === 'fail-switch') { cls = 'err'; msg = 'فيه حضور أو طفل جديد لسه ماتبعتش. افتح النت وابعته الأول، وبعدين غيّر الفصل'; }
   else if (kind === 'fail-pull') { cls = 'err'; msg = 'ماقدرش يجيب آخر حضور من الشيت. اتأكد من النت'; }
   else if (kind === 'locked') { cls = 'lock'; msg = '🔒 الجمعة دي عدّى عليها أسبوع واتقفلت. التعديل من الشيت بس'; }
   else if (kind && kind.startsWith('refused:')) { cls = 'err'; msg = 'الشيت رفض التعديل لأن الجمعة اتقفلت: ' + kind.slice(8); }
   else if (kind === 'sending') { cls = 'wait'; msg = 'بيبعت للشيت…'; }
+  else if (kind && kind.startsWith('dup:')) { cls = 'err'; msg = 'الاسم ده موجود في الشيت قبل كده، فماتضافش تاني: ' + kind.slice(4); }
+  else if (kind && kind.startsWith('added:')) { msg = 'اتضاف في الشيت ✓: ' + kind.slice(6); }
   else if (kind && kind.startsWith('missing:')) { cls = 'err'; msg = 'أسماء مش موجودة في الشيت: ' + kind.slice(8); }
   else if (kind === 'fail' && pending) { cls = 'err'; msg = 'ماقدرش يبعت. الحضور محفوظ على الموبايل وهيتبعت تاني لوحده'; }
   else if (pending) { cls = 'wait'; msg = navigator.onLine ? 'محفوظ على الموبايل، هيتبعت حالاً' : 'محفوظ على الموبايل — هيتبعت للشيت أول ما يبقى فيه نت'; }
@@ -137,6 +154,7 @@ function paint() {
     r.classList.toggle('ro', !isLocked(cur) && !canEdit());
     r.setAttribute('aria-disabled', isLocked(cur) || !canEdit());
     const tags = r.querySelector('.tags'); tags.innerHTML = '';
+    if (S.newKids.some(k => k.name === n)) tags.insertAdjacentHTML('beforeend', '<span class="tag new">جديد · لسه ماوصلش للشيت</span>');
     if (bd.has(n)) tags.insertAdjacentHTML('beforeend', '<span class="tag bday">🎂 عيد ميلاد الأسبوع ده</span>');
     const s = f.streak[n] || 0;
     if (s >= ABSENT_ALERT) tags.insertAdjacentHTML('beforeend', '<span class="tag miss">غاب ' + s + ' مرات ورا بعض</span>');
@@ -212,7 +230,7 @@ async function setup(key) {
       S.key = key; S.role = info.role; S.staff = { data: null, q: {} }; save();
       Staff.start(info); return;
     }
-    if (info.sheet !== S.sheet) { S.days = {}; cur = null; } // new class on this phone: start clean
+    if (info.sheet !== S.sheet) { S.days = {}; S.newKids = []; cur = null; } // new class on this phone: start clean
     S.key = key; S.role = 'class'; keepInfo(info); save();
     render();
   } catch (e) {
@@ -225,7 +243,7 @@ async function setup(key) {
   }
 }
 $('switchBtn').addEventListener('click', () => {
-  const pending = Object.keys(S.days).filter(d => S.days[d].dirty).length;
+  const pending = Object.keys(S.days).filter(d => S.days[d].dirty).length + S.newKids.length;
   if (pending) { status('fail-switch'); return; }
   S.key = ''; save();
   $('keyIn').value = ''; $('main').hidden = true; $('bar').hidden = true; $('setup').hidden = false; $('keyIn').focus();
@@ -274,7 +292,61 @@ $('refreshBtn').addEventListener('click', () => { sync(); refreshInfo(true); });
 function keepInfo(info) {
   S.sheet = info.sheet; S.names = info.names; S.dates = info.dates;
   S.birthdays = info.birthdays || {}; S.hist = info.hist || {};
+  // children added on this phone that haven't reached the sheet yet stay at the end of the list
+  S.newKids.forEach(k => {
+    if (k.sheet !== S.sheet || S.names.some(n => norm(n) === norm(k.name))) return;
+    S.names.push(k.name);
+    if (k.birthday && !S.birthdays[k.name]) S.birthdays[k.name] = k.birthday;
+  });
 }
+
+/* ---------- a new child: a form, then the name joins the list at once (offline too) ---------- */
+function digits(t) {
+  return String(t || '').replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, c => String(c.charCodeAt(0) - 0x06F0)).replace(/[^\d+]/g, '');
+}
+function openAddKid() {
+  $('kidForm').reset(); $('kidErr').textContent = '';
+  $('kidForm').querySelectorAll('.bad').forEach(x => x.classList.remove('bad'));
+  $('kidTitle').textContent = 'طفل جديد · ' + (S.sheet || '').replace(/^غ\s+/, '');
+  $('kBday').max = isoDay(new Date());
+  $('kidPop').hidden = false; $('kName').focus();
+}
+function saveKid(e) {
+  e.preventDefault();
+  const f = id => $(id).value.trim();
+  const bad = [], msgs = [];
+  const name = f('kName').replace(/\s+/g, ' ');
+  if (name.split(' ').length < 2) { bad.push('kName'); msgs.push('اكتب الاسم ثلاثي (اسمين على الأقل)'); }
+  else if (S.names.some(n => norm(n) === norm(name))) { bad.push('kName'); msgs.push('الاسم ده موجود في الفصل بالفعل'); }
+  const bday = f('kBday');
+  const age = bday ? (Date.now() - fullDate(bday)) / 31557600000 : -1;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(bday)) { bad.push('kBday'); msgs.push('اختار تاريخ الميلاد'); }
+  else if (age < 2 || age > 14) { bad.push('kBday'); msgs.push('راجع سنة الميلاد (عمر الطفل ' + Math.floor(age) + ' سنين)'); }
+  const p1 = digits(f('kPh1')), p2 = digits(f('kPh2'));
+  const okPhone = p => /^(01\d{9}|\+?\d{8,15})$/.test(p);
+  if (!p1 && !p2) { bad.push('kPh1'); msgs.push('اكتب رقم تليفون واحد على الأقل'); }
+  if (p1 && !okPhone(p1)) { bad.push('kPh1'); msgs.push('رقم التليفون الأول مش مظبوط (11 رقم يبدأ بـ 01)'); }
+  if (p2 && !okPhone(p2)) { bad.push('kPh2'); msgs.push('رقم التليفون التاني مش مظبوط'); }
+  if (f('kAddr').length < 5) { bad.push('kAddr'); msgs.push('اكتب العنوان'); }
+  $('kidForm').querySelectorAll('.bad').forEach(x => x.classList.remove('bad'));
+  bad.forEach(id => $(id).classList.add('bad'));
+  if (msgs.length) { $('kidErr').textContent = msgs.join(' · '); $(bad[0]).focus(); return; }
+  const phones = [];
+  if (p1) phones.push({ num: p1, rel: $('kRel1').value });
+  if (p2) phones.push({ num: p2, rel: $('kRel2').value });
+  const kid = { id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sheet: S.sheet, name, birthday: bday,
+    phones, address: f('kAddr'), visitor: f('kVisit'), notes: f('kNotes') };
+  S.newKids.push(kid);
+  S.names.push(name); S.birthdays[name] = bday;
+  save(); $('kidPop').hidden = true;
+  render(); status();
+  const li = rows[rows.length - 1]; if (li) li.scrollIntoView({ block: 'center' });
+  clearTimeout(syncTimer); syncTimer = setTimeout(sync, 500);
+}
+$('addKidBtn').addEventListener('click', openAddKid);
+$('kidClose').addEventListener('click', () => { $('kidPop').hidden = true; });
+$('kidForm').addEventListener('submit', saveKid);
 
 /* ---------- attendance as the app sees it: sheet history + this phone's changes ---------- */
 const ABSENT_ALERT = 3;          // alert after this many Fridays absent in a row
@@ -366,7 +438,7 @@ function openFollow() {
 $('followBtn').addEventListener('click', openFollow);
 $('followClose').addEventListener('click', () => { $('followPop').hidden = true; });
 $('bdayOk').addEventListener('click', () => { $('bdayPop').hidden = true; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('bdayPop').hidden = true; $('followPop').hidden = true; } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('bdayPop').hidden = true; $('followPop').hidden = true; $('kidPop').hidden = true; } });
 
 /* ---------- new version: tell the user and reload on one tap ---------- */
 function watchForUpdates() {
@@ -377,6 +449,7 @@ function watchForUpdates() {
     had = true;
   });
   navigator.serviceWorker.register('sw.js').then(reg => {
+    if (!reg) return;
     const check = () => { if (navigator.onLine) reg.update().catch(() => {}); };
     setInterval(check, 30 * 60 * 1000);                   // every 30 minutes while open
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });

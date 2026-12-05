@@ -1,6 +1,6 @@
 {
-  "name": "حضور مدارس الأحد",
-  "short_name": "الحضور",
+  "name": "خدمة أولى وثانية",
+  "short_name": "خدمة أولى وثانية",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./index.html",
